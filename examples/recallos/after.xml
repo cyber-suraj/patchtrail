@@ -1,0 +1,5 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuite name="RecallOS import">
+  <testcase name="keeps notes with the same text on different dates" classname="recallos" />
+  <testcase name="exact duplicate import is skipped" classname="recallos" />
+</testsuite>

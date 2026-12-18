@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuite name="DeHTML minifier">
+  <testcase name="preserves quoted attribute values" classname="dehtml">
+    <failure message="quoted value changed during minification" />
+  </testcase>
+  <testcase name="plain HTML remains minified" classname="dehtml" />
+</testsuite>

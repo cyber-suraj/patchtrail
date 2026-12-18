@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuite name="OpenBridge CLI">
+  <testcase name="lists only models from the selected provider" classname="openbridge">
+    <failure message="filter returned an extra model" />
+  </testcase>
+  <testcase name="unfiltered listing still includes all providers" classname="openbridge" />
+</testsuite>
