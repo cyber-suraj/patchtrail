@@ -4,17 +4,19 @@
 
 PatchTrail compares two JUnit XML reports and writes one shareable, offline HTML report. It separates fixed tests, new failures, tests that still fail, and tests that are missing or skipped. It never runs the code under test.
 
+[Quick start](#try-it) · [Use it on your own PR](#use-it-on-your-own-pr) · [Watch the walkthrough](#watch-the-full-workflow)
+
 ## Try it
 
-Requires Python 3.10+; no dependencies, API keys, or account needed.
+Requires Python 3.10+; no dependencies, API keys, or account needed. Clone or download this repository and open a terminal in its root.
 
 ```sh
 python patchtrail.py examples/openbridge/before.xml examples/openbridge/after.xml \
-  -o report.html --title 'OpenBridge provider filter' \
+  -o sample-report.html --title 'OpenBridge provider filter' \
   --note 'Illustrative fixture; not upstream CI output.'
 ```
 
-Open `report.html` in a browser, or download the [example HTML report](examples/sample-report.html). Add `--before-ref` and `--after-ref` to show the actual commit SHA or report label when you have it. Review reports before sharing: test names and short failure messages can contain private details.
+Open `sample-report.html` in a browser, or download the [example HTML report](examples/sample-report.html). Add `--before-ref` and `--after-ref` to show the actual commit SHA or report label when you have it. Review reports before sharing: test names and short failure messages can contain private details.
 
 ### What the report shows
 
@@ -35,6 +37,32 @@ Start with **Fixed** and **New failures**. Then scan **Missing** and **Skipped**
 
 Files in `examples/` are small illustrative fixtures inspired by those PRs, **not captured upstream CI logs**. They contain no production data.
 
+## Use it on your own PR
+
+The images below use a **real run of a synthetic pytest example**. For your project, install its test dependencies and run the same tests with the same settings in both checkouts.
+
+1. **Before the change:** run `python -m pytest -q --junitxml=before.xml` in the baseline checkout. Keep the XML even if the tests fail.
+
+   ![Baseline pytest output: one failing test and one passing test](docs/quickstart/01.jpg)
+
+2. **After the change:** in the updated checkout, run `python -m pytest -q --junitxml=after.xml`. Keep both reports under different names.
+
+   ![Updated pytest output: both tests passed](docs/quickstart/02.jpg)
+
+3. **Compare:** in your PatchTrail folder, create `before/` and `after/`, then copy the generated XML files to `before/before.xml` and `after/after.xml`. Run:
+
+   ```sh
+   python patchtrail.py before/before.xml after/after.xml -o report.html
+   ```
+
+   ![PatchTrail command output: two test identities, one fix, and no new failures](docs/quickstart/03.jpg)
+
+4. **Read the result:** open `report.html`. The demo shows **1 fixed, 1 unchanged, and 0 new failures**. Check **Missing** and **Skipped** too: neither counts as a fix.
+
+   ![Actual PatchTrail HTML report showing one fixed test and zero new failures](docs/quickstart/04.jpg)
+
+Want to recreate the exact example? Follow the [pytest demo instructions](https://github.com/cyber-suraj/patchtrail/blob/demo-pytest-proof/README.md#reproduce-the-pytest-ci-demo).
+
 ## Rules and limits
 
 - Test identity is the suite path, class name, and test name. A rename is reported as missing plus new; matching duplicates are marked ambiguous rather than guessed.
@@ -48,3 +76,11 @@ Files in `examples/` are small illustrative fixtures inspired by those PRs, **no
 ```sh
 python -m unittest discover -s tests -v
 ```
+
+## Watch the full workflow
+
+Four screens, one step at a time: **baseline → updated tests → compare → read the report**.
+
+![Slow animation of the four PatchTrail steps with captions and the final report](docs/quickstart/workflow.gif)
+
+[Watch or download the 32-second how-to video (MP4)](docs/quickstart/quickstart.mp4?raw=true). The video is captioned and works without sound.
