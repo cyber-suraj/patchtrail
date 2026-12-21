@@ -35,6 +35,19 @@ Start with **Fixed** and **New failures**. Then scan **Missing** and **Skipped**
 
 Files in `examples/` are small illustrative fixtures inspired by those PRs, **not captured upstream CI logs**. They contain no production data.
 
+## Reproduce the pytest CI demo
+
+This example runs the same two pytest tests against a before version and an after version. The `before` run is expected to fail one test. PatchTrail confirms **one fixed test, one unchanged test, and zero new failures**. The input is synthetic; it is not evidence about any external project.
+
+From a fresh checkout, in a Python 3.12 virtual environment on Linux or macOS:
+
+```sh
+python -m pip install --only-binary=:all: --no-deps -r examples/pytest/requirements.txt
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 bash examples/pytest/verify.sh
+```
+
+Open `output/patchtrail-report.html`. The same example runs on GitHub Actions on this test branch. Look for **PatchTrail pytest proof → Summary → Artifacts → patchtrail-pytest-report**. Artifacts expire after three days; the local example does not expire. PatchTrail will not overwrite an existing report.
+
 ## Rules and limits
 
 - Test identity is the suite path, class name, and test name. A rename is reported as missing plus new; matching duplicates are marked ambiguous rather than guessed.
