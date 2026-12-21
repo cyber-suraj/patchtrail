@@ -4,7 +4,7 @@
 
 PatchTrail compares two JUnit XML reports and writes one shareable, offline HTML report. It separates fixed tests, new failures, tests that still fail, and tests that are missing or skipped. It never runs the code under test.
 
-[Quick start](#try-it) · [Use it on your own PR](#use-it-on-your-own-pr) · [Watch the walkthrough](#watch-the-full-workflow)
+[Quick start](#try-it) · [Use it on your own PR](#use-it-on-your-own-pr) · [Watch the walkthrough](#watch-the-full-workflow) · [Share feedback](https://github.com/cyber-suraj/patchtrail/discussions)
 
 ## Try it
 
