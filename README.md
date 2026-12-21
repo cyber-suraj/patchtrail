@@ -83,4 +83,6 @@ Four screens, one step at a time: **baseline → updated tests → compare → r
 
 ![Slow animation of the four PatchTrail steps with captions and the final report](docs/quickstart/workflow.gif)
 
-[Watch or download the 32-second how-to video (MP4)](docs/quickstart/quickstart.mp4?raw=true). The video is captioned and works without sound.
+[Play the 32-second tutorial in your browser](https://cdn.jsdelivr.net/gh/cyber-suraj/patchtrail@7cc876a48e92fd699ac14129ba6e08b32bb2a9b4/docs/quickstart/quickstart.mp4) · [Download the MP4](docs/quickstart/quickstart.mp4?raw=true)
+
+The looping walkthrough above stays right in the README. The video is captioned and works without sound.
