@@ -16,6 +16,15 @@ python patchtrail.py examples/openbridge/before.xml examples/openbridge/after.xm
 
 Open `report.html` in a browser, or download the [example HTML report](examples/sample-report.html). Add `--before-ref` and `--after-ref` to show the actual commit SHA or report label when you have it. Review reports before sharing: test names and short failure messages can contain private details.
 
+### What the report shows
+
+| Test in the sample | Before | After | What it tells you |
+| --- | --- | --- | --- |
+| Lists only models from the selected provider | Fail | Pass | The provider-filter bug is fixed in the sample. |
+| Unfiltered listing still includes all providers | Pass | Pass | Listing without a filter still works in the sample. |
+
+Start with **Fixed** and **New failures**. Then scan **Missing** and **Skipped** before you call a change verified: a test that disappeared did not pass.
+
 ### Example stories
 
 | Example | Before → after |
