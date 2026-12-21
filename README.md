@@ -35,6 +35,30 @@ Start with **Fixed** and **New failures**. Then scan **Missing** and **Skipped**
 
 Files in `examples/` are small illustrative fixtures inspired by those PRs, **not captured upstream CI logs**. They contain no production data.
 
+## Use it on your own PR
+
+The images below use a **real run of a synthetic pytest example**. For your project, use the same test selection and comparable settings in both checkouts.
+
+1. **Before the change:** run `python -m pytest -q --junitxml=before.xml` in the baseline checkout. Keep the XML even if the tests fail.
+
+   ![Baseline pytest output: one failing test and one passing test](docs/quickstart/01.jpg)
+
+2. **After the change:** in the updated checkout, run `python -m pytest -q --junitxml=after.xml`. Keep both reports under different names.
+
+   ![Updated pytest output: both tests passed](docs/quickstart/02.jpg)
+
+3. **Compare:** from the PatchTrail folder, point the command at the two reports. Adjust the paths if the files are elsewhere.
+
+   ```sh
+   python patchtrail.py before/before.xml after/after.xml -o report.html
+   ```
+
+   ![PatchTrail command output: two test identities, one fix, and no new failures](docs/quickstart/03.jpg)
+
+4. **Read the result:** open `report.html`. A test that failed and then passed is **Fixed**. A test that vanished or was skipped is **not** a fix.
+
+   ![Actual PatchTrail HTML report showing one fixed test and zero new failures](docs/quickstart/04.jpg)
+
 ## Reproduce the pytest CI demo
 
 This example runs the same two pytest tests against a before version and an after version. The `before` run is expected to fail one test. PatchTrail confirms **one fixed test, one unchanged test, and zero new failures**. The input is synthetic; it is not evidence about any external project.
@@ -61,3 +85,11 @@ Open `output/patchtrail-report.html`. The same example runs on GitHub Actions on
 ```sh
 python -m unittest discover -s tests -v
 ```
+
+## Watch the full workflow
+
+Four screens, one step at a time: **baseline → updated tests → compare → read the report**.
+
+![Slow animation of the four PatchTrail steps with captions and the final report](docs/quickstart/workflow.gif)
+
+[Watch or download the 32-second how-to video (MP4)](docs/quickstart/quickstart.mp4?raw=true). The video is captioned and works without sound.
