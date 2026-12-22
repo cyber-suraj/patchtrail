@@ -25,7 +25,7 @@ Open `sample-report.html` in a browser, or download the [example HTML report](ex
 | Lists only models from the selected provider | Fail | Pass | The provider-filter bug is fixed in the sample. |
 | Unfiltered listing still includes all providers | Pass | Pass | Listing without a filter still works in the sample. |
 
-Start with **Fixed** and **New failures**. Then scan **Missing** and **Skipped** before you call a change verified: a test that disappeared did not pass.
+Start with **Fixed** and **New failures**. If present, check **Ambiguous identities** and **Unresolved failing identities**. Then scan **Missing** and **Skipped** before you call a change verified: a test that disappeared did not pass.
 
 ### Example stories
 
@@ -65,9 +65,9 @@ Want to recreate the exact example? Follow the [pytest demo instructions](https:
 
 ## Rules and limits
 
-- Test identity is the suite path, class name, and test name. A rename is reported as missing plus new; matching duplicates are marked ambiguous rather than guessed.
+- Test identity is the suite path, class name, and test name. A rename is reported as missing plus new; matching duplicates are marked ambiguous rather than guessed. For example, pytest can emit two records with the same identity if a test fails and fixture teardown also errors. Other report producers can have genuine duplicate executions. PatchTrail shows record counts and outcomes but cannot reliably distinguish these cases from identity alone.
 - Only a recorded failure or error followed by a pass counts as fixed. A skipped or missing test is not a fix. Aggregate totals alone are not enough to identify changes.
-- `--fail-on-regression` writes the report then exits `1` on newly failing tests (including newly added failing tests). Existing failures and ambiguous identities remain visible and do not trigger that flag. Invalid input or an unwritable output exits `2`. Otherwise the exit code is `0`.
+- `--fail-on-regression` writes the report then exits `1` on newly failing tests (including newly added failing tests). It also exits `1` when an ambiguous identity contains any failure or error in the after report, even when it may have existed before. This is an unresolved failure, not a definite regression. Ambiguous identities containing only passes/skips or missing after records do not trigger the flag on their own; neither is proof of a fix. Existing unambiguous failures remain visible without triggering the flag. Invalid input or an unwritable output exits `2`. Otherwise the exit code is `0`.
 - Supports UTF-8 XML up to 8 MiB and 100,000 test cases per file. DTDs, external resources and custom entities are not supported. Stack traces and process logs are not embedded.
 - The report compares supplied results; it does not independently verify the authenticity of tests or certify that a patch is correct.
 
@@ -76,6 +76,8 @@ Want to recreate the exact example? Follow the [pytest demo instructions](https:
 ```sh
 python -m unittest discover -s tests -v
 ```
+
+The CLI needs no dependencies. To also run the real pytest JUnit integration tests (xunit1 and xunit2), install `pytest==9.2.0` in a development virtual environment and repeat the test command.
 
 ## Watch the full workflow
 

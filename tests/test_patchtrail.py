@@ -126,6 +126,72 @@ class FileTests(unittest.TestCase):
             self.assertEqual(self.invoke(bad, b, out).returncode, 2)
             self.assertFalse(out.exists())
 
+    def test_ambiguous_failure_gate(self):
+        def report(records):
+            return '<testsuite name="suite">' + ''.join(
+                '<testcase classname="pkg" name="test">' + {
+                    "passed": "", "failed": "<failure/>",
+                    "error": "<error/>", "skipped": "<skipped/>",
+                }[status] + '</testcase>' for status in records
+            ) + '</testsuite>'
+
+        for i, (before, after, unresolved) in enumerate([
+            (["passed"], ["failed", "error"], True),
+            (["passed", "passed"], ["failed"], True),
+            ([], ["passed", "error"], True),
+            (["failed", "passed"], ["failed", "passed"], True),
+            (["failed", "error"], ["passed", "passed"], False),
+            (["passed"], ["passed", "passed"], False),
+            (["failed", "passed"], ["skipped"], False),
+            (["failed", "passed"], [], False),
+        ]):
+            with self.subTest(before=before, after=after):
+                a = self.write(report(before), f"before-{i}.xml")
+                b = self.write(report(after), f"after-{i}.xml")
+                out = self.root / f"ci-{i}.html"
+                result = self.invoke(a, b, out, "--fail-on-regression")
+                self.assertEqual(result.returncode, int(unresolved), result.stderr)
+                self.assertIn("0 fixed", result.stdout)
+                self.assertIn("0 new failures", result.stdout)
+                self.assertIn("1 ambiguous", result.stdout)
+                self.assertIn(f"{int(unresolved)} unresolved failing identities", result.stdout)
+                html = out.read_text()
+                self.assertIn("Ambiguous identity · 1", html)
+                self.assertIn(f"Unresolved failing identities</small><strong>{int(unresolved)}", html)
+                self.assertEqual(self.invoke(a, b, self.root / f"normal-{i}.html").returncode, 0)
+
+    def test_ordinary_and_unresolved_failures_are_separate(self):
+        a = self.write('<testsuite name="suite"><testcase name="duplicate"/>'
+                       '<testcase name="new-failure"/><testcase name="fix"><failure/></testcase>'
+                       '<testcase name="existing"><error/></testcase></testsuite>', "before.xml")
+        b = self.write('<testsuite name="suite"><testcase name="duplicate"><failure/></testcase>'
+                       '<testcase name="duplicate"><error/></testcase>'
+                       '<testcase name="new-failure"><failure/></testcase><testcase name="fix"/>'
+                       '<testcase name="existing"><failure/></testcase></testsuite>', "after.xml")
+        result = self.invoke(a, b, self.root / "mixed.html", "--fail-on-regression")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("1 fixed · 1 new failures · 1 ambiguous", result.stdout)
+        self.assertIn("1 unresolved failing identities", result.stdout)
+        html = (self.root / "mixed.html").read_text()
+        self.assertIn("Still failing · 1", html)
+        self.assertIn("New failures</small><strong>1", html)
+        self.assertIn("Unresolved failing identities</small><strong>1", html)
+
+    def test_unambiguous_existing_failure_does_not_trigger_gate(self):
+        a = self.write('<testsuite><testcase name="test"><failure/></testcase></testsuite>', "before.xml")
+        b = self.write('<testsuite><testcase name="test"><error/></testcase></testsuite>', "after.xml")
+        result = self.invoke(a, b, self.root / "existing.html", "--fail-on-regression")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("0 new failures", result.stdout)
+
+    def test_duplicate_counts_are_visible(self):
+        html = render(compare({K: [P]}, {K: [P, P, F, E]}), "before", "after", "Duplicates", "")
+        self.assertIn("4 matching records", html)
+        self.assertIn("1 error, 1 failed, 2 passed", html)
+        self.assertIn("requires review", html)
+        self.assertIn("New failures</small><strong>0", html)
+        self.assertIn("Unresolved failing identities</small><strong>1", html)
+
     def test_report_omits_failure_stacktrace(self):
         p = self.write('<testsuite><testcase name="x"><failure message="expected 1">stack trace</failure>'
                        '<system-out>log content</system-out></testcase></testsuite>')

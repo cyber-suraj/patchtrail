@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from html import escape
 from pathlib import Path
@@ -12,6 +12,7 @@ import xml.etree.ElementTree as ET
 MAX_BYTES = 8 * 1024 * 1024
 MAX_CASES = 100_000
 MAX_SUITE_DEPTH = 128
+FAILURE_STATUSES = frozenset({"failed", "error"})
 
 GROUPS = {
     "regression": "New failures",
@@ -100,7 +101,6 @@ def load_report(path: Path) -> dict[Key, list[Case]]:
 
 
 def compare(before: dict[Key, list[Case]], after: dict[Key, list[Case]]) -> list[Change]:
-    bad = {"failed", "error"}
     changes = []
     for key in sorted(before.keys() | after.keys()):
         a, b = tuple(before.get(key, ())), tuple(after.get(key, ()))
@@ -109,9 +109,9 @@ def compare(before: dict[Key, list[Case]], after: dict[Key, list[Case]]) -> list
             group = "ambiguous"
         elif not b:
             group = "removed"
-        elif new in bad:
-            group = "still failing" if old in bad else "regression"
-        elif new == "passed" and old in bad:
+        elif new in FAILURE_STATUSES:
+            group = "still failing" if old in FAILURE_STATUSES else "regression"
+        elif new == "passed" and old in FAILURE_STATUSES:
             group = "fixed"
         elif new == "skipped" and old != "skipped":
             group = "not verified"
@@ -123,6 +123,13 @@ def compare(before: dict[Key, list[Case]], after: dict[Key, list[Case]]) -> list
             group = "unchanged"
         changes.append(Change(key, a, b, group))
     return changes
+
+
+def unresolved_failure(change: Change) -> bool:
+    """An ambiguous identity has failures in the after report; do not guess a match."""
+    return change.group == "ambiguous" and any(
+        case.status in FAILURE_STATUSES for case in change.after
+    )
 
 
 CSS = """
@@ -149,13 +156,17 @@ footer{margin-top:2rem}.inputs{overflow-wrap:anywhere}
 def cell(cases: tuple[Case, ...], label: str) -> str:
     if len(cases) > 1:
         status = f"{len(cases)} matching records"
-        detail = ", ".join(sorted({c.status for c in cases}))
+        counts = Counter(c.status for c in cases)
+        detail = ", ".join(f"{count} {outcome}" for outcome, count in sorted(counts.items()))
     elif cases:
         status, detail = cases[0].status, cases[0].detail
     else:
         status, detail = "missing", ""
+    status_class = status
+    if len(cases) > 1 and any(c.status in FAILURE_STATUSES for c in cases):
+        status_class = "error"
     return (
-        f'<div><small>{label}</small><span class="status {escape(status)}">{escape(status)}</span>'
+        f'<div><small>{label}</small><span class="status {escape(status_class)}">{escape(status)}</span>'
         + (f"<small>{escape(detail)}</small>" if detail else "")
         + "</div>"
     )
@@ -178,14 +189,27 @@ def render(changes: list[Change], before: str, after: str, title: str, note: str
             )
         opened = " open" if group != "unchanged" else ""
         sections.append(f"<details{opened}><summary>{label} · {len(rows)}</summary><ul>{''.join(rows)}</ul></details>")
+    metrics = [
+        ("Test identities", len(changes)),
+        ("Fixed", len(groups["fixed"])),
+        ("New failures", len(groups["regression"])),
+        ("Missing or skipped", len(groups["removed"]) + len(groups["not verified"])),
+    ]
+    ambiguity_note = ""
+    if groups["ambiguous"]:
+        unresolved = sum(unresolved_failure(c) for c in groups["ambiguous"])
+        metrics.extend([
+            ("Ambiguous identities", len(groups["ambiguous"])),
+            ("Unresolved failing identities", unresolved),
+        ])
+        ambiguity_note = (
+            '<p class="muted">Matching duplicate records cannot be paired reliably. '
+            'An unresolved failing identity requires review; it is not counted as a '
+            'definite new failure or fix.</p>'
+        )
     tally = "".join(
         f'<div class="metric"><small>{label}</small><strong>{num}</strong></div>'
-        for label, num in [
-            ("Test identities", len(changes)),
-            ("Fixed", len(groups["fixed"])),
-            ("New failures", len(groups["regression"])),
-            ("Missing or skipped", len(groups["removed"]) + len(groups["not verified"])),
-        ]
+        for label, num in metrics
     )
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -194,7 +218,7 @@ def render(changes: list[Change], before: str, after: str, title: str, note: str
 <body><main><header><span class="eyebrow">PatchTrail / Test evidence</span><h1>{escape(title)}</h1>
 <p class="inputs">Before: <strong>{escape(before)}</strong><br>After: <strong>{escape(after)}</strong></p>
 {"<p class='muted'>" + escape(note) + "</p>" if note else ""}</header>
-<div class="metrics" aria-label="Summary">{tally}</div><h2>Test transitions</h2>
+<div class="metrics" aria-label="Summary">{tally}</div>{ambiguity_note}<h2>Test transitions</h2>
 {''.join(sections) or "<p>No individual test cases were present in either report.</p>"}
 <footer class="muted">Compared supplied JUnit reports. Missing or skipped tests do not prove a fix.
 PatchTrail does not execute tests or verify the authenticity of input reports.</footer></main></body></html>
@@ -210,7 +234,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--before-ref", help="optional source label, e.g. a base commit SHA")
     p.add_argument("--after-ref", help="optional source label, e.g. a fix commit SHA")
     p.add_argument("--note", default="", help="short source or fixture note printed on the report")
-    p.add_argument("--fail-on-regression", action="store_true", help="return 1 after writing a report with new failures")
+    p.add_argument("--fail-on-regression", action="store_true", help="return 1 for new failures or unresolved failures in ambiguous identities")
     args = p.parse_args(argv)
 
     reports = []
@@ -230,8 +254,13 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     fixed = sum(c.group == "fixed" for c in changes)
     regressions = sum(c.group == "regression" for c in changes)
-    print(f"{len(changes)} test identities · {fixed} fixed · {regressions} new failures → {args.output}")
-    return int(args.fail_on_regression and regressions > 0)
+    ambiguous = sum(c.group == "ambiguous" for c in changes)
+    unresolved = sum(unresolved_failure(c) for c in changes)
+    summary = f"{len(changes)} test identities · {fixed} fixed · {regressions} new failures"
+    if ambiguous:
+        summary += f" · {ambiguous} ambiguous · {unresolved} unresolved failing identities"
+    print(f"{summary} → {args.output}")
+    return int(args.fail_on_regression and (regressions > 0 or unresolved > 0))
 
 
 if __name__ == "__main__":
