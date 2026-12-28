@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 import tempfile
@@ -108,11 +109,11 @@ class FileTests(unittest.TestCase):
         result = self.invoke(a, b, out, "--before-ref", "base-commit", "--after-ref", "fix-commit")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("1 fixed", result.stdout)
-        original = out.read_text()
+        original = out.read_text(encoding="utf-8")
         self.assertIn("base-commit", original)
         self.assertIn("fix-commit", original)
         self.assertEqual(self.invoke(a, b, out).returncode, 2)
-        self.assertEqual(out.read_text(), original)
+        self.assertEqual(out.read_text(encoding="utf-8"), original)
 
     def test_cli_exit_codes(self):
         a = self.write('<testsuite name="suite"><testcase name="test"/></testsuite>', "before.xml")
@@ -125,6 +126,33 @@ class FileTests(unittest.TestCase):
             out = self.root / f"bad{i}.html"
             self.assertEqual(self.invoke(bad, b, out).returncode, 2)
             self.assertFalse(out.exists())
+
+    def test_redirected_legacy_output_encodings_keep_exit_codes(self):
+        a = self.write('<testsuite name="suite"><testcase name="test"/></testsuite>', "before.xml")
+        b = self.write('<testsuite name="suite"><testcase name="test"><failure/></testcase></testsuite>', "after.xml")
+        for encoding in ("ascii", "cp1252"):
+            for regression_gate, expected in ((False, 0), (True, 1)):
+                with self.subTest(encoding=encoding, gate=regression_gate):
+                    out = self.root / f"\u65e5\u672c\u2192-{encoding}-{expected}.html"
+                    flags = ["--fail-on-regression"] if regression_gate else []
+                    result = subprocess.run(
+                        [sys.executable, str(CLI), str(a), str(b), "-o", str(out), *flags],
+                        capture_output=True, encoding=encoding, check=False, timeout=15,
+                        env={**os.environ, "PYTHONIOENCODING": encoding + ":strict"},
+                    )
+                    self.assertEqual(result.returncode, expected, result.stderr)
+                    self.assertIn("1 new failures", result.stdout)
+                    self.assertIn("->", result.stdout)
+                    self.assertIn(r"\u65e5\u672c\u2192", result.stdout)
+                    self.assertTrue(out.is_file())
+                    duplicate = subprocess.run(
+                        [sys.executable, str(CLI), str(a), str(b), "-o", str(out)],
+                        capture_output=True, encoding=encoding, check=False, timeout=15,
+                        env={**os.environ, "PYTHONIOENCODING": encoding + ":strict"},
+                    )
+                    self.assertEqual(duplicate.returncode, 2, duplicate.stderr)
+                    self.assertIn("cannot write report", duplicate.stderr)
+                    self.assertNotIn("Traceback", duplicate.stderr)
 
     def test_ambiguous_failure_gate(self):
         def report(records):
@@ -155,7 +183,7 @@ class FileTests(unittest.TestCase):
                 self.assertIn("0 new failures", result.stdout)
                 self.assertIn("1 ambiguous", result.stdout)
                 self.assertIn(f"{int(unresolved)} unresolved failing identities", result.stdout)
-                html = out.read_text()
+                html = out.read_text(encoding="utf-8")
                 self.assertIn("Ambiguous identity · 1", html)
                 self.assertIn(f"Unresolved failing identities</small><strong>{int(unresolved)}", html)
                 self.assertEqual(self.invoke(a, b, self.root / f"normal-{i}.html").returncode, 0)
@@ -172,7 +200,7 @@ class FileTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("1 fixed · 1 new failures · 1 ambiguous", result.stdout)
         self.assertIn("1 unresolved failing identities", result.stdout)
-        html = (self.root / "mixed.html").read_text()
+        html = (self.root / "mixed.html").read_text(encoding="utf-8")
         self.assertIn("Still failing · 1", html)
         self.assertIn("New failures</small><strong>1", html)
         self.assertIn("Unresolved failing identities</small><strong>1", html)

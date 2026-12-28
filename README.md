@@ -69,6 +69,7 @@ Want to recreate the exact example? Follow the [pytest demo instructions](https:
 - Only a recorded failure or error followed by a pass counts as fixed. A skipped or missing test is not a fix. Aggregate totals alone are not enough to identify changes.
 - `--fail-on-regression` writes the report then exits `1` on newly failing tests (including newly added failing tests). It also exits `1` when an ambiguous identity contains any failure or error in the after report, even when it may have existed before. This is an unresolved failure, not a definite regression. Ambiguous identities containing only passes/skips or missing after records do not trigger the flag on their own; neither is proof of a fix. Existing unambiguous failures remain visible without triggering the flag. Invalid input or an unwritable output exits `2`. Otherwise the exit code is `0`.
 - Supports UTF-8 XML up to 8 MiB and 100,000 test cases per file. DTDs, external resources and custom entities are not supported. Stack traces and process logs are not embedded.
+- Terminal summaries keep the documented exit codes on legacy Windows and ASCII redirected logs. Where a terminal cannot represent a separator or path character, the summary uses an ASCII equivalent or Unicode escape; HTML reports are always UTF-8.
 - The report compares supplied results; it does not independently verify the authenticity of tests or certify that a patch is correct.
 
 ## Development

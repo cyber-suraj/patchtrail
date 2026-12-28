@@ -225,6 +225,28 @@ PatchTrail does not execute tests or verify the authenticity of input reports.</
 """
 
 
+def _cli_symbol(symbol: str, fallback: str, stream) -> str:
+    """Preserve decorative characters where the output stream supports them."""
+    encoding = getattr(stream, "encoding", None)
+    if encoding:
+        try:
+            symbol.encode(encoding)
+        except UnicodeEncodeError:
+            return fallback
+    return symbol
+
+
+def _print_cli(message: str, stream) -> None:
+    """Keep report exit codes independent of the terminal or redirected log encoding."""
+    encoding = getattr(stream, "encoding", None)
+    if encoding:
+        # A report filename or parse error can contain any Unicode character.
+        # Escape otherwise unrepresentable characters, rather than losing the
+        # diagnostic or failing after the UTF-8 HTML report has been written.
+        message = message.encode(encoding, "backslashreplace").decode(encoding)
+    print(message, file=stream)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("before", type=Path)
@@ -242,7 +264,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             reports.append(load_report(file))
         except (OSError, ValueError, ET.ParseError) as e:
-            print(f"patchtrail: {file.name}: {e}", file=sys.stderr)
+            _print_cli(f"patchtrail: {file.name}: {e}", sys.stderr)
             return 2
     changes = compare(*reports)
     try:
@@ -250,16 +272,18 @@ def main(argv: list[str] | None = None) -> int:
             f.write(render(changes, args.before_ref or args.before.name,
                            args.after_ref or args.after.name, args.title, args.note))
     except OSError as e:
-        print(f"patchtrail: cannot write report: {e}", file=sys.stderr)
+        _print_cli(f"patchtrail: cannot write report: {e}", sys.stderr)
         return 2
     fixed = sum(c.group == "fixed" for c in changes)
     regressions = sum(c.group == "regression" for c in changes)
     ambiguous = sum(c.group == "ambiguous" for c in changes)
     unresolved = sum(unresolved_failure(c) for c in changes)
-    summary = f"{len(changes)} test identities · {fixed} fixed · {regressions} new failures"
+    sep = _cli_symbol("\u00b7", "|", sys.stdout)
+    arrow = _cli_symbol("\u2192", "->", sys.stdout)
+    summary = f"{len(changes)} test identities {sep} {fixed} fixed {sep} {regressions} new failures"
     if ambiguous:
-        summary += f" · {ambiguous} ambiguous · {unresolved} unresolved failing identities"
-    print(f"{summary} → {args.output}")
+        summary += f" {sep} {ambiguous} ambiguous {sep} {unresolved} unresolved failing identities"
+    _print_cli(f"{summary} {arrow} {args.output}", sys.stdout)
     return int(args.fail_on_regression and (regressions > 0 or unresolved > 0))
 
 
